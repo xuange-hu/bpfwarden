@@ -5,15 +5,31 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 
-> **eBPF / 云原生运行时安全** · 零依赖 · 证据式输出 · 两种格式同一结论
+**English** · [简体中文](README_CN.md)
 
-## 定位（一句话）
-静态审计 eBPF C 程序，揪出无界 probe read、BPF_ANY 覆盖、unprivileged 加载、return override 等风险模式。
+> eBPF / cloud-native runtime security · zero dependencies · evidence-first ·
+> text and JSON come from the same `Report`
 
-## 市场痛点
-eBPF 程序跑在内核态，verifier 只保证不崩溃不保证安全； dangerous helper 混进代码没人审。
+## What it answers
 
-## 安装
+Which lines in this eBPF C program are **dangerous even though the verifier
+accepted them** — an unbounded `bpf_probe_read`, a `BPF_ANY` map update that
+silently overwrites, `bpf_override_return`, an unprivileged load, a user-memory
+helper on an unvalidated pointer?
+
+## Why this exists
+
+The kernel verifier proves the program will not crash the kernel. It does not
+prove the program is safe: `bpf_probe_read` with an attacker-influenced size, or
+`bpf_override_return` in a security hook, compiles, loads, and does exactly what
+it says. Those helpers are the part of eBPF nobody reviews, because reviewing
+them requires knowing which of the ~200 helpers are dangerous and why.
+
+`bpfwarden` is a source scan, not a verifier replacement, and the last line of
+every report says so: the verifier may accept or reject the program regardless of
+these findings.
+
+## Install
 
 ```bash
 git clone https://github.com/xuange-hu/bpfwarden
@@ -22,58 +38,105 @@ pip install -e .
 bpfwarden --help
 ```
 
-装完就有 `bpfwarden` 命令；也可以不装，直接 `python -m bpfwarden`。
+No install needed: `python -m bpfwarden` works from the checkout.
 
-## 三步跑通
+## Three steps
 
 ```bash
-cd bpfwarden
-python -m bpfwarden demo --dir demo-out --format text
+python -m bpfwarden demo --dir demo-out       # 1. a program wrong in five ways
+python -m bpfwarden scan ./bpf --fail-on high  # 2. your own programs
+python -m bpfwarden demo --format json         # 3. same report, structured
 ```
 
-真实输出要点：BW001/BW002/BW003/BW005/BW008 命中；bpf_override_return 判 critical
+Step 1 prints this (measured on this machine):
 
-不传 `--format` 默认 text；传 `--format json` 得到结构化结果，两种格式**共用同一 Report**，结论一致。
-`--fail-on` 可设门禁（默认 none，不拦截）；有发现时按严重级返回 exit 1。
+```text
+bpfwarden report
+  files scanned : 1
+  findings      : 5  {'high': 2, 'medium': 1, 'critical': 1, 'low': 1}
+  [critical] BW008 trace.bpf.c:9 return override
+             evidence: bpf_override_return(ctx, 0);
+  [high    ] BW005 trace.bpf.c:2 unprivileged load enabled
+             evidence: #define UNPRIVILEGED 1
+  [high    ] BW001 trace.bpf.c:7 unbounded probe read
+             evidence: bpf_probe_read(buf, sizeof(buf), (void *)PT_REGS_PARM1(ctx));
+  [medium  ] BW002 trace.bpf.c:8 map update with BPF_ANY
+             evidence: bpf_map_update_elem(&counts, &key, &val, BPF_ANY);
+  [low     ] BW003 trace.bpf.c:10 trace printk in production
+             evidence: bpf_trace_printk("opened\n");
+  note: heuristic source scan; verifier may reject or accept regardless of these findings
+```
 
-## 配置文件
-`config/example.yaml` 给出关键可调参数（本工具本体零依赖，配置示例用于说明可调维度与集成方式）。
+The `low` finding is included on purpose: `bpf_trace_printk` in a shipped program
+is a performance and log-noise decision, not a vulnerability, and a report that
+only lists criticals teaches the reader to ignore the list.
 
-## 验证标准
+## Rules
+
+| id | severity | what it matches |
+| --- | --- | --- |
+| BW001 | high | `bpf_probe_read` / `bpf_probe_read_user` — unbounded probe read |
+| BW002 | medium | `BPF_ANY` in `bpf_map_update_elem` — overwrite without CAS |
+| BW003 | low | `bpf_trace_printk` in a program meant for production |
+| BW004 | medium | `SEC("kprobe/...")` — attaching to an unstable kernel symbol |
+| BW005 | high | `#define UNPRIV* 1` — unprivileged load |
+| BW006 | medium | `bpf_skb_load_bytes(..., 0, ..., 0)` — zero-length read |
+| BW007 | high | `get_user` / `put_user` / `copy_from_user` on user memory |
+| BW008 | critical | `bpf_override_return` — rewriting a kernel function's return value |
+
+## Text and JSON are the same report
+
+`--format text` (default) is for a human, `--format json` for a pipeline; both
+render one `Report`, so counts and rule ids cannot disagree.
+`--fail-on critical|high|medium|low|none` decides the exit code and defaults to
+`none`.
+
+## Configuration
+
+`config/example.yaml` lists the tunable dimensions (file globs, rule severities,
+allowlist for helpers you have audited).
+
+## Verify it
 
 ```bash
 PYTHONPATH=src python -m pytest -q -o addopts=
 ```
 
-- 全部测试通过（本仓 7 项）
-- text 与 json 的 finding 数与规则号一致
-- demo 在干净目录可复现，输出含真实证据行
-- 空输入必须产出可见 note（「无发现 ≠ 安全」）
+- every test passes (7 in this repository)
+- text and JSON agree on finding count and rule ids
+- the demo is reproducible in a clean directory and prints real evidence lines
+- empty input must produce a visible note — "no findings" is not "verifier will
+  accept it"
 
-## 设计身份
+## Design rules
 
-1. **证据可复核**：每条结论带行号 + 原始证据行，能自己验证而非被信任。
-2. **静默即失败**：无命中时显式说明检测边界，不让用户误以为通过即安全。
-3. **异常兜底宽**：解析失败给明确错误，不吞掉、不裸栈。
+1. **Evidence you can re-check.** Every conclusion carries a line number and the
+   raw C statement.
+2. **Silence is failure.** With no hits the report states that this is a
+   heuristic source scan.
+3. **Severity that means something.** `low` exists for "a decision worth knowing",
+   which is why `bpf_trace_printk` is not dressed up as critical.
 
-## 可扩展方向
-解析 BTF 与 CO-RE 重定位；对接 cilium/ebpf 生态；运行时行为基线对比
+## Roadmap
 
-## 许可
+Track the `#ifdef`/macro context around a helper call; distinguish a probe read
+with a validated size from one without; consume `vmlinux.h`-based type info to
+follow the pointer a helper receives.
+
+## License
+
 MIT · xuange-hu
 
-## 同一支工具箱
+## Same fleet
 
-单点工具各自好用，合起来才是流程：[seclint](https://github.com/xuange-hu/seclint)
-按文件名把配置分派给十个审计器（Dockerfile / compose / .env / TLS / sshd /
-sudoers / crontab / GitHub Actions / 密钥 / 镜像层），把各自的 SARIF 归并成一份报告，
-并标出「两个不共享代码的引擎在同一行上都反对」的那几行。
+Single-purpose tools are useful alone and a process together:
+[seclint](https://github.com/xuange-hu/seclint) dispatches files by name to ten
+auditors and merges their SARIF into one report, marking lines where two engines
+that share no code object to the same place.
 
-其余工具：`entropy-lens`（熵扫描）、`jwt-forensics`（JWT 拆解）、
-`gitscrub`（历史里的密钥）、`constant-time-audit`（时序侧信道候选点）、
-`blast-radius`（凭据可达性）、`attest-chain`（声明与产物一致）、
-`policy-ce-engine`（工具调用序列策略）、`prompt-inject-lint` / `mnemovet`
-（注入诱导模式）、`sbom-poison-diff`（SBOM 投毒信号）、`pqscope`（后量子迁移）、
-`ctwatch`（CT 新证书）、`bpfwarden`（eBPF 静态审计）、`workflowlint`（CI 配置）。
+The rest: `entropy-lens`, `jwt-forensics`, `gitscrub`, `constant-time-audit`,
+`blast-radius`, `attest-chain`, `policy-ce-engine`, `prompt-inject-lint` /
+`mnemovet`, `sbom-poison-diff`, `pqscope`, `ctwatch`, `bpfwarden`,
+`workflowlint`.
 
-全库索引在 [@xuange-hu](https://github.com/xuange-hu)。
+Full index: [@xuange-hu](https://github.com/xuange-hu).
