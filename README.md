@@ -1,5 +1,10 @@
 # bpfwarden
 
+[![ci](https://github.com/xuange-hu/bpfwarden/actions/workflows/ci.yml/badge.svg)](https://github.com/xuange-hu/bpfwarden/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+
 > **eBPF / 云原生运行时安全** · 零依赖 · 证据式输出 · 两种格式同一结论
 
 ## 定位（一句话）
@@ -7,6 +12,17 @@
 
 ## 市场痛点
 eBPF 程序跑在内核态，verifier 只保证不崩溃不保证安全； dangerous helper 混进代码没人审。
+
+## 安装
+
+```bash
+git clone https://github.com/xuange-hu/bpfwarden
+cd bpfwarden
+pip install -e .
+bpfwarden --help
+```
+
+装完就有 `bpfwarden` 命令；也可以不装，直接 `python -m bpfwarden`。
 
 ## 三步跑通
 
