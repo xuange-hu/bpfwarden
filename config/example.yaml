@@ -1,0 +1,5 @@
+# 高风险 helper（默认全开）
+high_risk_helpers:
+  - bpf_probe_read
+  - bpf_override_return
+  - get_user
