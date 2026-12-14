@@ -61,3 +61,19 @@ PYTHONPATH=src python -m pytest -q -o addopts=
 
 ## 许可
 MIT · xuange-hu
+
+## 同一支工具箱
+
+单点工具各自好用，合起来才是流程：[seclint](https://github.com/xuange-hu/seclint)
+按文件名把配置分派给十个审计器（Dockerfile / compose / .env / TLS / sshd /
+sudoers / crontab / GitHub Actions / 密钥 / 镜像层），把各自的 SARIF 归并成一份报告，
+并标出「两个不共享代码的引擎在同一行上都反对」的那几行。
+
+其余工具：`entropy-lens`（熵扫描）、`jwt-forensics`（JWT 拆解）、
+`gitscrub`（历史里的密钥）、`constant-time-audit`（时序侧信道候选点）、
+`blast-radius`（凭据可达性）、`attest-chain`（声明与产物一致）、
+`policy-ce-engine`（工具调用序列策略）、`prompt-inject-lint` / `mnemovet`
+（注入诱导模式）、`sbom-poison-diff`（SBOM 投毒信号）、`pqscope`（后量子迁移）、
+`ctwatch`（CT 新证书）、`bpfwarden`（eBPF 静态审计）、`workflowlint`（CI 配置）。
+
+全库索引在 [@xuange-hu](https://github.com/xuange-hu)。
