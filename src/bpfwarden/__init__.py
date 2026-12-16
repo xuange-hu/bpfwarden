@@ -27,7 +27,7 @@ RULES: tuple[Rule, ...] = (
          "BPF_ANY overwrites existing keys; use BPF_NOEXIST/BPF_EXIST to make intent explicit"),
     Rule("BW003", re.compile(r"bpf_trace_printk\s*\("), "trace printk in production", "low",
          "bpf_trace_printk writes to trace pipe; noisy and leaks data"),
-    Rule("BW004", re.compile(r"SEC\s*\(\s*\"(kprobe|kretprobe|raw_tracepoint)\+/?"), "dynamic kprobe attach", "medium",
+    Rule("BW004", re.compile(r"SEC\s*\(\s*\"(kprobe|kretprobe|raw_tracepoint)/?"), "dynamic kprobe attach", "medium",
          "attaching to arbitrary kernel symbols is fragile and needs privileges"),
     Rule("BW005", re.compile(r"#define\s+\w*(UNPRIV|UNPRIVILEGED)\w*\s+1"), "unprivileged load enabled", "high",
          "unprivileged BPF loads widen attack surface considerably"),
