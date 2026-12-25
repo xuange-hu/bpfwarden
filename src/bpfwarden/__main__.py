@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(rep.as_dict(), ensure_ascii=False, indent=2))
     else:
         print(render_text(rep))
+    if rep.errors:
+        return 2
     if getattr(args, "fail_on", "none") != "none":
         rank = ("critical", "high", "medium", "low")
         threshold = rank.index(args.fail_on)

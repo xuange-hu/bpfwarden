@@ -94,21 +94,28 @@ def scan_text(text: str, source: str) -> list[Finding]:
 
 def scan_path(root: str) -> Report:
     rep = Report()
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in filenames:
-            if not name.lower().endswith((".c", ".h")):
-                continue
-            path = os.path.join(dirpath, name)
-            try:
-                with open(path, encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError as exc:
-                rep.errors.append(f"{path}: {exc}")
-                continue
-            rep.files_scanned += 1
-            rel = os.path.relpath(path, root).replace("\\", "/")
-            rep.findings.extend(scan_text(text, rel))
+    if not os.path.exists(root):
+        rep.errors.append(f"{root}: path does not exist")
+        return rep
+    if os.path.isfile(root):
+        files, base = [root], os.path.dirname(root) or "."
+    else:
+        files, base = [], root
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for name in filenames:
+                if name.lower().endswith((".c", ".h")):
+                    files.append(os.path.join(dirpath, name))
+    for path in sorted(files):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            rep.errors.append(f"{path}: {exc}")
+            continue
+        rep.files_scanned += 1
+        rel = os.path.relpath(path, base).replace("\\", "/")
+        rep.findings.extend(scan_text(text, rel))
     if not rep.findings:
         rep.notes.append("no risky helper matched; verifier acceptance is not checked (compile with -Wall)")
     else:

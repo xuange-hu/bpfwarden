@@ -66,3 +66,9 @@ def test_cli_demo_and_gate(tmp_path):
     assert payload["finding_count"] >= 4
     gate = [sys.executable, "-m", "bpfwarden", "scan", str(out), "--fail-on", "critical"]
     assert subprocess.run(gate, capture_output=True).returncode == 1
+
+def test_missing_path_reports_error_and_cli_exits_two(tmp_path):
+    from bpfwarden.__main__ import main
+    missing = str(tmp_path / "does-not-exist")
+    assert scan_path(missing).errors
+    assert main(["scan", missing]) == 2

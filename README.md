@@ -89,7 +89,7 @@ only lists criticals teaches the reader to ignore the list.
 `--format text` (default) is for a human, `--format json` for a pipeline; both
 render one `Report`, so counts and rule ids cannot disagree.
 `--fail-on critical|high|medium|low|none` decides the exit code and defaults to
-`none`.
+`none`. A missing/unreadable path is written to `errors` and exits `2`.
 
 ## Configuration
 
